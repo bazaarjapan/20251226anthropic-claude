@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>マルチボール八角形物理シミュレーション</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            min-height: 100vh;
+            padding: 20px;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        .main-container {
+            display: flex;
+            gap: 20px;
+            align-items: flex-start;
+        }
+        .canvas-container {
+            text-align: center;
+        }
+        h1 {
+            color: #eee;
+            margin-bottom: 15px;
+            font-size: 1.4rem;
+        }
+        canvas {
+            background: radial-gradient(circle, #0f0f23 0%, #000 100%);
+            border-radius: 10px;
+            box-shadow: 0 0 30px rgba(100, 100, 255, 0.3);
+        }
+        .controls {
+            margin-top: 12px;
+            display: flex;
+            gap: 8px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+        button {
+            padding: 8px 16px;
+            font-size: 13px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+        .key-hint {
+            color: #888;
+            margin-top: 8px;
+            font-size: 0.8rem;
+        }
+        .key-hint kbd {
+            background: #333;
+            padding: 2px 6px;
+            border-radius: 3px;
+            border: 1px solid #555;
+            font-size: 0.75rem;
+        }
+
+        /* パラメータパネル */
+        .param-panel {
+            background: rgba(30, 30, 50, 0.95);
+            border-radius: 12px;
+            padding: 20px;
+            width: 320px;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+            border: 1px solid rgba(100, 100, 255, 0.2);
+        }
+        .param-panel h2 {
+            color: #ddd;
+            font-size: 1.1rem;
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+        }
+        .param-group {
+            margin-bottom: 18px;
+        }
+        .param-group h3 {
+            color: #aaa;
+            font-size: 0.85rem;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        .param-item {
+            margin-bottom: 12px;
+        }
+        .param-label {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 4px;
+        }
+        .param-label span {
+            color: #ccc;
+            font-size: 0.9rem;
+        }
+        .param-value {
+            color: #7cb3ff;
+            font-family: 'Consolas', monospace;
+            font-size: 0.9rem;
+            min-width: 60px;
+            text-align: right;
+        }
+        input[type="range"] {
+            width: 100%;
+            height: 6px;
+            border-radius: 3px;
+            background: #333;
+            outline: none;
+            -webkit-appearance: none;
+            appearance: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            cursor: pointer;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+            transition: transform 0.1s;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.1);
+        }
+        input[type="range"]::-moz-range-thumb {
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            cursor: pointer;
+            border: none;
+        }
+        .param-hint {
+            color: #666;
+            font-size: 0.75rem;
+            margin-top: 2px;
+        }
+        .reset-params {
+            width: 100%;
+            margin-top: 10px;
+            background: linear-gradient(135deg, #e74c3c 0%, #c0392b 100%);
+        }
+    </style>
+</head>
+<body>
+    <div class="main-container">
+        <div class="canvas-container">
+            <h1>マルチボール八角形物理シミュレーション</h1>
+            <canvas id="canvas" width="650" height="650"></canvas>
+            <div class="controls">
+                <button onclick="resetSimulation()">リセット (R)</button>
+                <button onclick="togglePause()">一時停止/再開 (Space)</button>
+                <button onclick="toggleRotation()">回転ON/OFF</button>
+            </div>
+            <p class="key-hint"><kbd>Space</kbd> 一時停止/再開　<kbd>R</kbd> リセット</p>
+        </div>
+
+        <div class="param-panel">
+            <h2>物理パラメータ</h2>
+
+            <div class="param-group">
+                <h3>八角形（壁）</h3>
+                <div class="param-item">
+                    <div class="param-label">
+                        <span>角速度 ω</span>
+                        <span class="param-value" id="val-omega">0.70 rad/s</span>
+                    </div>
+                    <input type="range" id="slider-omega" min="0" max="4" step="0.05" value="0.7">
+                    <div class="param-hint">0 ～ 4 rad/s</div>
+                </div>
+                <div class="param-item">
+                    <div class="param-label">
+                        <span>反発係数 e<sub>wall</sub></span>
+                        <span class="param-value" id="val-e-wall">0.78</span>
+                    </div>
+                    <input type="range" id="slider-e-wall" min="0" max="1" step="0.01" value="0.78">
+                    <div class="param-hint">0.0 ～ 1.0</div>
+                </div>
+                <div class="param-item">
+                    <div class="param-label">
+                        <span>摩擦係数 μ<sub>wall</sub></span>
+                        <span class="param-value" id="val-mu-wall">0.15</span>
+                    </div>
+                    <input type="range" id="slider-mu-wall" min="0" max="0.5" step="0.01" value="0.15">
+                    <div class="param-hint">0.0 ～ 0.5</div>
+                </div>
+            </div>
+
+            <div class="param-group">
+                <h3>ボール同士</h3>
+                <div class="param-item">
+                    <div class="param-label">
+                        <span>反発係数 e<sub>ball</sub></span>
+                        <span class="param-value" id="val-e-ball">0.88</span>
+                    </div>
+                    <input type="range" id="slider-e-ball" min="0" max="1" step="0.01" value="0.88">
+                    <div class="param-hint">0.0 ～ 1.0</div>
+                </div>
+                <div class="param-item">
+                    <div class="param-label">
+                        <span>摩擦係数 μ<sub>ball</sub></span>
+                        <span class="param-value" id="val-mu-ball">0.10</span>
+                    </div>
+                    <input type="range" id="slider-mu-ball" min="0" max="0.5" step="0.01" value="0.10">
+                    <div class="param-hint">0.0 ～ 0.5</div>
+                </div>
+            </div>
+
+            <button class="reset-params" onclick="resetParams()">パラメータをリセット</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const centerX = canvas.width / 2;
+        const centerY = canvas.height / 2;
+        const octagonRadius = 260;
+        const BALL_COUNT = 20;
+
+        let balls = [];
+        let octagonAngle = 0;
+        let isPaused = false;
+        let isRotating = true;
+
+        // 固定物理定数
+        const GRAVITY = 0.35;
+        const AIR_FRICTION = 0.999;
+        const FPS = 60;
+
+        // 調整可能パラメータ（デフォルト値）
+        const defaultParams = {
+            omega: 0.7,        // rad/s
+            eWall: 0.78,       // 壁反発係数
+            muWall: 0.15,      // 壁摩擦係数
+            eBall: 0.88,       // ボール反発係数
+            muBall: 0.10       // ボール摩擦係数
+        };
+
+        // 現在のパラメータ
+        let params = { ...defaultParams };
+
+        // スライダー要素
+        const sliders = {
+            omega: document.getElementById('slider-omega'),
+            eWall: document.getElementById('slider-e-wall'),
+            muWall: document.getElementById('slider-mu-wall'),
+            eBall: document.getElementById('slider-e-ball'),
+            muBall: document.getElementById('slider-mu-ball')
+        };
+
+        // 値表示要素
+        const valueDisplays = {
+            omega: document.getElementById('val-omega'),
+            eWall: document.getElementById('val-e-wall'),
+            muWall: document.getElementById('val-mu-wall'),
+            eBall: document.getElementById('val-e-ball'),
+            muBall: document.getElementById('val-mu-ball')
+        };
+
+        // スライダーイベント設定
+        function setupSliders() {
+            sliders.omega.addEventListener('input', (e) => {
+                params.omega = parseFloat(e.target.value);
+                valueDisplays.omega.textContent = params.omega.toFixed(2) + ' rad/s';
+            });
+
+            sliders.eWall.addEventListener('input', (e) => {
+                params.eWall = parseFloat(e.target.value);
+                valueDisplays.eWall.textContent = params.eWall.toFixed(2);
+            });
+
+            sliders.muWall.addEventListener('input', (e) => {
+                params.muWall = parseFloat(e.target.value);
+                valueDisplays.muWall.textContent = params.muWall.toFixed(2);
+            });
+
+            sliders.eBall.addEventListener('input', (e) => {
+                params.eBall = parseFloat(e.target.value);
+                valueDisplays.eBall.textContent = params.eBall.toFixed(2);
+            });
+
+            sliders.muBall.addEventListener('input', (e) => {
+                params.muBall = parseFloat(e.target.value);
+                valueDisplays.muBall.textContent = params.muBall.toFixed(2);
+            });
+        }
+
+        // パラメータリセット
+        function resetParams() {
+            params = { ...defaultParams };
+            sliders.omega.value = params.omega;
+            sliders.eWall.value = params.eWall;
+            sliders.muWall.value = params.muWall;
+            sliders.eBall.value = params.eBall;
+            sliders.muBall.value = params.muBall;
+            valueDisplays.omega.textContent = params.omega.toFixed(2) + ' rad/s';
+            valueDisplays.eWall.textContent = params.eWall.toFixed(2);
+            valueDisplays.muWall.textContent = params.muWall.toFixed(2);
+            valueDisplays.eBall.textContent = params.eBall.toFixed(2);
+            valueDisplays.muBall.textContent = params.muBall.toFixed(2);
+        }
+
+        // キーボードイベント
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                togglePause();
+            } else if (e.code === 'KeyR') {
+                resetSimulation();
+            }
+        });
+
+        // 八角形の頂点を計算
+        function getOctagonVertices(angle) {
+            const vertices = [];
+            for (let i = 0; i < 8; i++) {
+                const vertexAngle = angle + (i * Math.PI * 2) / 8 - Math.PI / 2;
+                vertices.push({
+                    x: centerX + octagonRadius * Math.cos(vertexAngle),
+                    y: centerY + octagonRadius * Math.sin(vertexAngle)
+                });
+            }
+            return vertices;
+        }
+
+        // 壁上の点の速度（回転による）
+        function getWallVelocityAt(x, y) {
+            if (!isRotating) return { vx: 0, vy: 0 };
+            const rx = x - centerX;
+            const ry = y - centerY;
+            const omega = params.omega / FPS; // rad/frame
+            return {
+                vx: -omega * ry,
+                vy: omega * rx
+            };
+        }
+
+        // ランダムな色を生成
+        function randomColor() {
+            const hue = Math.random() * 360;
+            return `hsl(${hue}, 75%, 55%)`;
+        }
+
+        // ボールクラス
+        class Ball {
+            constructor(id) {
+                this.id = id;
+                this.radius = 11 + Math.random() * 13;
+                this.x = centerX + (Math.random() - 0.5) * 160;
+                this.y = centerY - 50 + (Math.random() - 0.5) * 140;
+                this.vx = (Math.random() - 0.5) * 5;
+                this.vy = (Math.random() - 0.5) * 3;
+                this.color = randomColor();
+                this.mass = this.radius * this.radius;
+            }
+
+            draw() {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+
+                const gradient = ctx.createRadialGradient(
+                    this.x - this.radius * 0.35,
+                    this.y - this.radius * 0.35,
+                    0,
+                    this.x,
+                    this.y,
+                    this.radius
+                );
+                gradient.addColorStop(0, 'rgba(255,255,255,0.9)');
+                gradient.addColorStop(0.2, this.color);
+                gradient.addColorStop(1, this.darkenColor(this.color, 35));
+                ctx.fillStyle = gradient;
+                ctx.fill();
+
+                ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+
+                ctx.fillStyle = 'white';
+                ctx.font = `bold ${Math.max(9, this.radius * 0.6)}px Arial`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.shadowColor = 'rgba(0,0,0,0.8)';
+                ctx.shadowBlur = 3;
+                ctx.fillText(this.id, this.x, this.y);
+                ctx.shadowBlur = 0;
+            }
+
+            darkenColor(color, percent) {
+                const match = color.match(/hsl\((\d+(?:\.\d+)?),\s*(\d+)%,\s*(\d+)%\)/);
+                if (match) {
+                    const h = match[1];
+                    const s = match[2];
+                    const l = Math.max(0, parseInt(match[3]) - percent);
+                    return `hsl(${h}, ${s}%, ${l}%)`;
+                }
+                return color;
+            }
+
+            update() {
+                this.vy += GRAVITY;
+                this.vx *= AIR_FRICTION;
+                this.vy *= AIR_FRICTION;
+                this.x += this.vx;
+                this.y += this.vy;
+            }
+        }
+
+        // 線分との距離計算
+        function pointToSegment(px, py, x1, y1, x2, y2) {
+            const dx = x2 - x1;
+            const dy = y2 - y1;
+            const len2 = dx * dx + dy * dy;
+
+            let t = 0;
+            if (len2 > 0) {
+                t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / len2));
+            }
+
+            const closestX = x1 + t * dx;
+            const closestY = y1 + t * dy;
+            const distX = px - closestX;
+            const distY = py - closestY;
+            const distance = Math.sqrt(distX * distX + distY * distY);
+
+            return {
+                closestX,
+                closestY,
+                distance,
+                normalX: distance > 0 ? distX / distance : 0,
+                normalY: distance > 0 ? distY / distance : 0
+            };
+        }
+
+        // 壁との衝突処理
+        function handleWallCollisions(ball, vertices) {
+            for (let i = 0; i < 8; i++) {
+                const v1 = vertices[i];
+                const v2 = vertices[(i + 1) % 8];
+
+                const result = pointToSegment(ball.x, ball.y, v1.x, v1.y, v2.x, v2.y);
+
+                if (result.distance < ball.radius && result.distance > 0.001) {
+                    const nx = result.normalX;
+                    const ny = result.normalY;
+
+                    const penetration = ball.radius - result.distance;
+                    ball.x += nx * penetration * 1.02;
+                    ball.y += ny * penetration * 1.02;
+
+                    const wallVel = getWallVelocityAt(result.closestX, result.closestY);
+                    const relVx = ball.vx - wallVel.vx;
+                    const relVy = ball.vy - wallVel.vy;
+                    const relVelNormal = relVx * nx + relVy * ny;
+
+                    if (relVelNormal < 0) {
+                        const tx = -ny;
+                        const ty = nx;
+                        const relVelTangent = relVx * tx + relVy * ty;
+
+                        const newRelVelNormal = -relVelNormal * params.eWall;
+                        const newRelVelTangent = relVelTangent * (1 - params.muWall);
+
+                        ball.vx = wallVel.vx + newRelVelNormal * nx + newRelVelTangent * tx;
+                        ball.vy = wallVel.vy + newRelVelNormal * ny + newRelVelTangent * ty;
+                    }
+                }
+            }
+        }
+
+        // 境界制約
+        function constrainBall(ball, vertices) {
+            for (let i = 0; i < 8; i++) {
+                const v1 = vertices[i];
+                const v2 = vertices[(i + 1) % 8];
+
+                const edgeX = v2.x - v1.x;
+                const edgeY = v2.y - v1.y;
+                const len = Math.sqrt(edgeX * edgeX + edgeY * edgeY);
+                let nx = -edgeY / len;
+                let ny = edgeX / len;
+
+                const midX = (v1.x + v2.x) / 2;
+                const midY = (v1.y + v2.y) / 2;
+                if ((centerX - midX) * nx + (centerY - midY) * ny < 0) {
+                    nx = -nx;
+                    ny = -ny;
+                }
+
+                const dist = (ball.x - v1.x) * nx + (ball.y - v1.y) * ny;
+
+                if (dist < ball.radius) {
+                    const push = ball.radius - dist + 1;
+                    ball.x += nx * push;
+                    ball.y += ny * push;
+
+                    const velN = ball.vx * nx + ball.vy * ny;
+                    if (velN < 0) {
+                        ball.vx -= velN * nx * 1.8;
+                        ball.vy -= velN * ny * 1.8;
+                    }
+                }
+            }
+        }
+
+        // ボール同士の衝突
+        function handleBallCollision(ball1, ball2) {
+            const dx = ball2.x - ball1.x;
+            const dy = ball2.y - ball1.y;
+            const distSq = dx * dx + dy * dy;
+            const minDist = ball1.radius + ball2.radius;
+
+            if (distSq < minDist * minDist && distSq > 0.0001) {
+                const dist = Math.sqrt(distSq);
+                const nx = dx / dist;
+                const ny = dy / dist;
+
+                const overlap = minDist - dist;
+                const totalMass = ball1.mass + ball2.mass;
+                const ratio1 = ball2.mass / totalMass;
+                const ratio2 = ball1.mass / totalMass;
+
+                ball1.x -= nx * overlap * ratio1;
+                ball1.y -= ny * overlap * ratio1;
+                ball2.x += nx * overlap * ratio2;
+                ball2.y += ny * overlap * ratio2;
+
+                const dvx = ball1.vx - ball2.vx;
+                const dvy = ball1.vy - ball2.vy;
+                const dvn = dvx * nx + dvy * ny;
+
+                if (dvn > 0) return;
+
+                const impulse = -(1 + params.eBall) * dvn / totalMass;
+
+                ball1.vx += impulse * ball2.mass * nx;
+                ball1.vy += impulse * ball2.mass * ny;
+                ball2.vx -= impulse * ball1.mass * nx;
+                ball2.vy -= impulse * ball1.mass * ny;
+
+                // 接線摩擦
+                const tx = -ny;
+                const ty = nx;
+                const dvt = dvx * tx + dvy * ty;
+                const frictionImpulse = dvt * params.muBall / totalMass;
+
+                ball1.vx -= frictionImpulse * ball2.mass * tx;
+                ball1.vy -= frictionImpulse * ball2.mass * ty;
+                ball2.vx += frictionImpulse * ball1.mass * tx;
+                ball2.vy += frictionImpulse * ball1.mass * ty;
+            }
+        }
+
+        // 八角形を描画
+        function drawOctagon(vertices) {
+            ctx.beginPath();
+            ctx.moveTo(vertices[0].x, vertices[0].y);
+            for (let i = 1; i < 8; i++) {
+                ctx.lineTo(vertices[i].x, vertices[i].y);
+            }
+            ctx.closePath();
+
+            const gradient = ctx.createLinearGradient(
+                centerX - octagonRadius,
+                centerY - octagonRadius,
+                centerX + octagonRadius,
+                centerY + octagonRadius
+            );
+            gradient.addColorStop(0, '#ff6b6b');
+            gradient.addColorStop(0.25, '#feca57');
+            gradient.addColorStop(0.5, '#48dbfb');
+            gradient.addColorStop(0.75, '#ff9ff3');
+            gradient.addColorStop(1, '#54a0ff');
+
+            ctx.strokeStyle = gradient;
+            ctx.lineWidth = 5;
+            ctx.stroke();
+
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+            ctx.lineWidth = 12;
+            ctx.stroke();
+        }
+
+        // 状態表示
+        function drawStatus() {
+            ctx.fillStyle = 'rgba(255,255,255,0.7)';
+            ctx.font = '13px monospace';
+            ctx.textAlign = 'left';
+
+            const status = isPaused ? '⏸ PAUSED' : '▶ RUNNING';
+            const rotation = isRotating ? 'ON' : 'OFF';
+
+            ctx.fillText(`${status} | Rotation: ${rotation} | ω: ${params.omega.toFixed(2)} rad/s`, 12, 22);
+        }
+
+        // 初期化
+        function initBalls() {
+            balls = [];
+            for (let i = 0; i < BALL_COUNT; i++) {
+                balls.push(new Ball(i + 1));
+            }
+        }
+
+        // アニメーションループ
+        function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            if (!isPaused) {
+                if (isRotating) {
+                    octagonAngle += params.omega / FPS;
+                }
+
+                for (const ball of balls) {
+                    ball.update();
+                }
+            }
+
+            const vertices = getOctagonVertices(octagonAngle);
+
+            if (!isPaused) {
+                for (let iter = 0; iter < 8; iter++) {
+                    for (const ball of balls) {
+                        handleWallCollisions(ball, vertices);
+                    }
+
+                    for (let i = 0; i < balls.length; i++) {
+                        for (let j = i + 1; j < balls.length; j++) {
+                            handleBallCollision(balls[i], balls[j]);
+                        }
+                    }
+                }
+
+                for (const ball of balls) {
+                    constrainBall(ball, vertices);
+                }
+            }
+
+            drawOctagon(vertices);
+            for (const ball of balls) {
+                ball.draw();
+            }
+            drawStatus();
+
+            requestAnimationFrame(animate);
+        }
+
+        function resetSimulation() {
+            octagonAngle = 0;
+            initBalls();
+        }
+
+        function togglePause() {
+            isPaused = !isPaused;
+        }
+
+        function toggleRotation() {
+            isRotating = !isRotating;
+        }
+
+        // 初期化
+        setupSliders();
+        initBalls();
+        animate();
+    </script>
+</body>
+</html>
